@@ -20,20 +20,20 @@ public class RulesChanger {
     private ObjectMap<String, SerializedUnit> allUnits = new ObjectMap<>();
     private final Json jason = new Json();
     public void init(Fi configFolder) {
-        Fi configFile = configFolder.child(FILE_NAME);
+        Fi configFile = configFolder.child(fileName);
         if (!configFile.exists()) {
             if (createConfig(configFile)) {
-                Log.info("[ServerUnify] - Created a " + FILE_NAME + "!");
+                Log.info("[ServerUnify] - Created a " + fileName + "!");
             } else {
-                Log.err("[ServerUnify] - Error creating a " + FILE_NAME);
+                Log.err("[ServerUnify] - Error creating a " + fileName);
             }
         } else {
             if (loadConfig(configFile)) {
-                Log.info("[ServerUnify] - Loaded a " + FILE_NAME + "!");
+                Log.info("[ServerUnify] - Loaded a " + fileName + "!");
                 checkChangedUnits();
             }
             else {
-                Log.err("[ServerUnify] - Error loading a " + FILE_NAME);
+                Log.err("[ServerUnify] - Error loading a " + fileName);
             }
         }
 
@@ -95,15 +95,15 @@ public class RulesChanger {
             SerializedUnit serializedUnit = entry.value;
             if (serializedUnit.health <= 0) {
                 Log.err("[ServerUnify] Invalid value of health of " + serializedUnit.name + "!");
-                return;
+                continue;
             }
-            if (serializedUnit.defenceValue <= 0) {
+            if (serializedUnit.defenceValue < 0) {
                 Log.err("[ServerUnify] Invalid value of armor of " + serializedUnit.name + "!");
-                return;
+                continue;
             }
             if (serializedUnit.speed <= 0) {
                 Log.err("[ServerUnify] Invalid value of speed of " + serializedUnit.name + "!");
-                return;
+                continue;
             }
             unitType.health = serializedUnit.health;
             unitType.armor = serializedUnit.defenceValue;
@@ -115,7 +115,7 @@ public class RulesChanger {
             //Applies changes for already existing units
             Groups.unit.each(u -> {
                 if (u.type == unitType) {
-                    u.health = unitType.health;
+                    u.health = (u.maxHealth / u.health) * unitType.health;
                     u.maxHealth = unitType.health;
                     u.armor = unitType.armor;
                 }

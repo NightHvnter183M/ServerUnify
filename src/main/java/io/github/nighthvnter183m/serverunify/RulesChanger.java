@@ -23,25 +23,42 @@ public class RulesChanger {
     private record BulletBase (float damage, float splashDamage, float lightningDamage, float lifetime, float splashDamageRadius, float length) {}
     private final ObjectMap<UnitType, UnitBase> unitBases = new ObjectMap<>();
     private final ObjectMap<BulletType, BulletBase> bulletBases = new ObjectMap<>();
+    public boolean configOk, configCreated;
+    public int applied, skipped, unknown;
+    public long loadTimeMs;
+
+    public int totalUnits(){
+        return allUnits == null ? 0 : allUnits.size;
+    }
+
+    public int modifiedUnits(){
+        if(allUnits == null) return 0;
+        int n = 0;
+        for(SerializedUnit u : allUnits.values()) if(u != null && u.isModified) n++;
+        return n;
+    }
 
     public void init(Fi configFolder) {
+        long start = System.currentTimeMillis();
+        applied = skipped = unknown = 0;
+        configCreated = false;
         Fi configFile = configFolder.child(fileName);
         if (!configFile.exists()) {
-            if (createConfig(configFile)) {
-                Log.info("[ServerUnify] - Created a " + fileName + "!");
-            } else {
-                Log.err("[ServerUnify] - Error creating a " + fileName);
-            }
+            configOk = createConfig(configFile);
+            configCreated = configOk;
+            if (configOk) Log.info("[ServerUnify] Created a " + fileName + "!");
+            else Log.err("[ServerUnify] Error creating a " + fileName);
         } else {
-            if (loadConfig(configFile)) {
-                Log.info("[ServerUnify] - Loaded a " + fileName + "!");
+            configOk = loadConfig(configFile);
+            if (configOk) {
+                Log.info("[ServerUnify] Loaded a " + fileName + "!");
                 checkChangedUnits();
-            }
-            else {
-                Log.err("[ServerUnify] - Error loading a " + fileName);
+            } else {
+                Log.err("[ServerUnify] Error loading a " + fileName);
             }
         }
-
+        loadTimeMs = System.currentTimeMillis() - start;
+        Banner.print(this);
     }
 
     private boolean createConfig(Fi configFile){
@@ -102,14 +119,17 @@ public class RulesChanger {
             rememberUnit(unitType);
             if (serializedUnit.health <= 0) {
                 Log.err("[ServerUnify] Invalid value of health of " + serializedUnit.name + "!");
+                skipped++;
                 continue;
             }
             if (serializedUnit.defenceValue < 0) {
                 Log.err("[ServerUnify] Invalid value of armor of " + serializedUnit.name + "!");
+                skipped++;
                 continue;
             }
             if (serializedUnit.speed <= 0) {
                 Log.err("[ServerUnify] Invalid value of speed of " + serializedUnit.name + "!");
+                skipped++;
                 continue;
             }
             unitType.health = serializedUnit.health;
@@ -128,7 +148,8 @@ public class RulesChanger {
                 }
             });
             unitType.init();
-            Log.info("[ServerUnify] Successfully loaded " + serializedUnit.name);
+            applied++;
+            Log.debug("[ServerUnify] Successfully loaded " + serializedUnit.name);
             for (Weapon weapon : unitType.weapons) if (weapon.bullet != null) modifyBullets(weapon.bullet, serializedUnit.damageMultiplier,
                     serializedUnit.rangeMultiplier, modifiedBullets);
         }

@@ -64,7 +64,11 @@ public class RulesChanger {
         try {
             allUnits.clear();
             allUnits = jason.fromJson(ObjectMap.class, SerializedUnit.class, configFile);
-            return true;
+            if (allUnits != null) return true;
+            else {
+                Log.err("[ServerUnify] Config is null, which shouldn't be. Check if the config is valid");
+                return false;
+            }
         } catch (Exception e) {
             Log.err("[ServerUnify] Failed to load a config:", e);
             return false;

@@ -2,7 +2,7 @@ plugins {
     id 'java'
 }
 
-group = 'main'
+group = 'io.github.nighthvnter183m.serverunify'
 version = '0.1-SNAPSHOT'
 
 repositories {

@@ -1,4 +1,4 @@
-package main;
+package io.github.nighthvnter183m.serverunify;
 
 ///Base constructor for all units and their modifications
 public class SerializedUnit {
@@ -10,7 +10,6 @@ public class SerializedUnit {
     public float speed;
     public float damageMultiplier;
     public float rangeMultiplier;
-    //Constructor of a normal person
     SerializedUnit(String name, boolean isModified, float health, float defenceValue, float speed, float damageMultiplier, float rangeMultiplier) {
         this.name = name;
         this.isModified = isModified;
@@ -20,7 +19,6 @@ public class SerializedUnit {
         this.damageMultiplier = damageMultiplier;
         this.rangeMultiplier = rangeMultiplier;
     }
-    //Constructor of a smoker
     //It has to be, because without it deserialization cannot be made successfully - throws an arc.util.serialization.SerializationException
     public SerializedUnit() {}
 }

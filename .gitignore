@@ -1,10 +1,14 @@
 .idea
+.idea/
 .gradle
 build/
 !gradle/wrapper/gradle-wrapper.jar
 !**/src/main/**/build/
 !**/src/test/**/build/
 .kotlin
+gradlew.bat
+gradlew
+settings.gradle
 
 ### IntelliJ IDEA ###
 .idea/modules.xml

@@ -1,4 +1,4 @@
-package main;
+package io.github.nighthvnter183m.serverunify;
 
 
 import arc.Events;

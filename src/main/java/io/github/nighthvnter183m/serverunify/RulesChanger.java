@@ -1,4 +1,4 @@
-package main;
+package io.github.nighthvnter183m.serverunify;
 
 import arc.files.Fi;
 import arc.struct.ObjectMap;
@@ -15,10 +15,9 @@ import mindustry.type.UnitType;
 import mindustry.type.Weapon;
 
 public class RulesChanger {
-    String FILE_NAME = "ServerUnify-Units.json";
+    private final String FILE_NAME = "ServerUnify-Units.json";
     //Yes, now class Units is SerializedUnits
-    //Live with this
-    public ObjectMap<String, SerializedUnit> allUnits = new ObjectMap<>();
+    private ObjectMap<String, SerializedUnit> allUnits = new ObjectMap<>();
     private final Json jason = new Json();
     public void init(Fi configFolder) {
         Fi configFile = configFolder.child(FILE_NAME);

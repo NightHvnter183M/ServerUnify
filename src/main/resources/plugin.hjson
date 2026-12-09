@@ -2,7 +2,7 @@
   "name": "ServerUnify",
   "displayName": "ServerUnify",
   "author": "NightHvnter183M",
-  "main": "main.Main",
+  "main": "io.github.nighthvnter183m.serverunify.Main",
   "description": "Built for Foundation PvP, may be used for all",
   "version": "0.1",
   "minGameVersion": "160",

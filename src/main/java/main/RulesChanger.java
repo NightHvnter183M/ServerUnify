@@ -90,6 +90,18 @@ public class RulesChanger {
         for (ObjectMap.Entry<UnitType, SerializedUnit> entry : changedUnits.entries()) {
             UnitType unitType = entry.key;
             SerializedUnit serializedUnit = entry.value;
+            if (serializedUnit.health <= 0) {
+                Log.err("[ServerUnify] Invalid value of health of " + serializedUnit.name + "!");
+                return;
+            }
+            if (serializedUnit.defenceValue <= 0) {
+                Log.err("[ServerUnify] Invalid value of armor of " + serializedUnit.name + "!");
+                return;
+            }
+            if (serializedUnit.speed <= 0) {
+                Log.err("[ServerUnify] Invalid value of speed of " + serializedUnit.name + "!");
+                return;
+            }
             unitType.health = serializedUnit.health;
             unitType.armor = serializedUnit.defenceValue;
             unitType.speed = serializedUnit.speed;

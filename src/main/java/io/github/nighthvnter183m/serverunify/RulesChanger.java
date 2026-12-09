@@ -115,7 +115,7 @@ public class RulesChanger {
             //Applies changes for already existing units
             Groups.unit.each(u -> {
                 if (u.type == unitType) {
-                    u.health = (u.maxHealth / u.health) * unitType.health;
+                    u.health = (u.health / u.maxHealth) * unitType.health;
                     u.maxHealth = unitType.health;
                     u.armor = unitType.armor;
                 }

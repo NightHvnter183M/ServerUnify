@@ -107,7 +107,7 @@ public class RulesChanger {
             unitType.speed = serializedUnit.speed;
             if (serializedUnit.rangeMultiplier != 1) {
                 unitType.range *= serializedUnit.rangeMultiplier;
-                unitType.maxRange += serializedUnit.rangeMultiplier;
+                unitType.maxRange *= serializedUnit.rangeMultiplier;
             }
             //Applies changes for already existing units
             Groups.unit.each(u -> {

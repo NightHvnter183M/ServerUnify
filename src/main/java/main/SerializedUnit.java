@@ -1,7 +1,8 @@
 package main;
 
 ///Base constructor for all units and their modifications
-public class Unit {
+public class SerializedUnit {
+    //Changed name (Unit -> SerializedUnit)
     public String name;
     public boolean isModified;
     public float health;
@@ -10,7 +11,7 @@ public class Unit {
     public float damageMultiplier;
     public float rangeMultiplier;
     //Constructor of a normal person
-    Unit  (String name, boolean isModified, float health, float defenceValue, float speed, float damageMultiplier, float rangeMultiplier) {
+    SerializedUnit(String name, boolean isModified, float health, float defenceValue, float speed, float damageMultiplier, float rangeMultiplier) {
         this.name = name;
         this.isModified = isModified;
         this.health = health;
@@ -21,5 +22,5 @@ public class Unit {
     }
     //Constructor of a smoker
     //It has to be, because without it deserialization cannot be made successfully - throws an arc.util.serialization.SerializationException
-    public Unit () {}
+    public SerializedUnit() {}
 }

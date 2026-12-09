@@ -2,15 +2,23 @@ package main;
 
 import arc.files.Fi;
 import arc.struct.ObjectMap;
+import arc.struct.ObjectSet;
 import arc.util.Log;
 import arc.util.serialization.Json;
 import arc.util.serialization.JsonWriter;
 import mindustry.Vars;
+import mindustry.entities.bullet.BulletType;
+import mindustry.entities.bullet.ContinuousLaserBulletType;
+import mindustry.entities.bullet.LaserBulletType;
+import mindustry.gen.Groups;
 import mindustry.type.UnitType;
+import mindustry.type.Weapon;
 
 public class RulesChanger {
-    String FILE_NAME = "ServerUnify.json";
-    public ObjectMap<String, Unit> allUnits = new ObjectMap<>();
+    String FILE_NAME = "ServerUnify-Units.json";
+    //Yes, now class Units is SerializedUnits
+    //Live with this
+    public ObjectMap<String, SerializedUnit> allUnits = new ObjectMap<>();
     private final Json jason = new Json();
     public void init(Fi configFolder) {
         Fi configFile = configFolder.child(FILE_NAME);
@@ -23,7 +31,7 @@ public class RulesChanger {
         } else {
             if (loadConfig(configFile)) {
                 Log.info("[ServerUnify] - Loaded a " + FILE_NAME + "!");
-                changeRules();
+                checkChangedUnits();
             }
             else {
                 Log.err("[ServerUnify] - Error loading a " + FILE_NAME);
@@ -32,19 +40,16 @@ public class RulesChanger {
 
     }
 
-    //For now, it returns boolean, but always true. At first there was a block of try/catch, which was used by Genson, but now it isn't needed
-    //I guess it will be void function later
-    //Nvm, mow it should work well
     private boolean createConfig(Fi configFile){
         allUnits.clear();
         for (UnitType type : Vars.content.units()) {
-            Unit unitData = new Unit(type.name, false,
+            SerializedUnit serializedUnitData = new SerializedUnit(type.name, false,
                     type.health, type.armor, type.speed, 1f, 1f);
-            allUnits.put(type.name, unitData);
+            allUnits.put(type.name, serializedUnitData);
         }
         try {
             //Not using pretty print instantly bcz it ignores setUsePrototype, so the file cannot be read
-            String rawJson = jason.toJson(allUnits, ObjectMap.class, Unit.class);
+            String rawJson = jason.toJson(allUnits, ObjectMap.class, SerializedUnit.class);
             String formattedJson = jason.prettyPrint(rawJson);
             configFile.writeString(formattedJson);
             return true;
@@ -58,7 +63,7 @@ public class RulesChanger {
     private boolean loadConfig(Fi configFile) {
         try {
             allUnits.clear();
-            allUnits = jason.fromJson(ObjectMap.class, Unit.class, configFile);
+            allUnits = jason.fromJson(ObjectMap.class, SerializedUnit.class, configFile);
             return true;
         } catch (Exception e) {
             Log.err("[ServerUnify] Failed to load a config:", e);
@@ -66,9 +71,63 @@ public class RulesChanger {
         }
     }
 
-    private void changeRules () {
-        Log.info("[ServerUnify] Loading rules...");
+    private void checkChangedUnits() {
+        ObjectMap<UnitType, SerializedUnit> changedUnits = new ObjectMap<>();
+        for (ObjectMap.Entry<String, SerializedUnit> entry : allUnits.entries()) {
+            UnitType unitType = Vars.content.unit(entry.key);
+            SerializedUnit serializedUnit = entry.value;
+            if (serializedUnit != null &&  serializedUnit.isModified) {
+                if (unitType != null) changedUnits.put(unitType, serializedUnit);
+                else Log.err("[ServerUnify] - unit not found - " + entry.key);
+            }
+        }
+        changeUnits(changedUnits);
+    }
 
+    private void changeUnits(ObjectMap<UnitType, SerializedUnit> changedUnits) {
+        Log.info("[ServerUnify] Loading rules...");
+        ObjectSet<BulletType> modifiedBullets = new ObjectSet<>();
+        for (ObjectMap.Entry<UnitType, SerializedUnit> entry : changedUnits.entries()) {
+            UnitType unitType = entry.key;
+            SerializedUnit serializedUnit = entry.value;
+            unitType.health = serializedUnit.health;
+            unitType.armor = serializedUnit.defenceValue;
+            unitType.speed = serializedUnit.speed;
+            if (serializedUnit.rangeMultiplier != 1) {
+                unitType.range *= serializedUnit.rangeMultiplier;
+                unitType.maxRange += serializedUnit.rangeMultiplier;
+            }
+            //Applies changes for already existing units
+            Groups.unit.each(u -> {
+                if (u.type == unitType) {
+                    u.health = unitType.health;
+                    u.maxHealth = unitType.health;
+                    u.armor = unitType.armor;
+                }
+            });
+            unitType.init();
+            Log.info("[ServerUnify] Successfully loaded " + serializedUnit.name);
+            for (Weapon weapon : unitType.weapons) if (weapon.bullet != null) modifyBullets(weapon.bullet, serializedUnit.damageMultiplier,
+                    serializedUnit.rangeMultiplier, modifiedBullets);
+        }
+    }
+
+    //Modifying bullets to define damage and range
+    private void modifyBullets (BulletType bullet, float damageMultiplier, float rangeMultiplier, ObjectSet<BulletType> modified) {
+        if (bullet == null || !modified.add(bullet)) return;
+        if (damageMultiplier != 1f) {
+            bullet.damage *= damageMultiplier;
+            bullet.splashDamage *= damageMultiplier;
+            bullet.lightningDamage *= damageMultiplier;
+            bullet.shieldDamageMultiplier = damageMultiplier;
+        }
+        if (rangeMultiplier != 1f) {
+            bullet.lifetime *= rangeMultiplier;
+            bullet.splashDamageRadius *= rangeMultiplier;
+            if (bullet instanceof LaserBulletType laser) laser.length *= rangeMultiplier;
+            else if (bullet instanceof ContinuousLaserBulletType contLaser) contLaser.length *= rangeMultiplier;
+        }
+        if (bullet.fragBullet != null) modifyBullets(bullet.fragBullet, damageMultiplier, rangeMultiplier, modified);
     }
 
     public RulesChanger() {
@@ -76,4 +135,3 @@ public class RulesChanger {
         jason.setUsePrototypes(false);
     }
 }
-

@@ -18,7 +18,12 @@ public class RulesChanger {
     private final String fileName = "ServerUnify-Units.json";
     //Yes, now class Units is SerializedUnits
     private ObjectMap<String, SerializedUnit> allUnits = new ObjectMap<>();
-    private final Json jason = new Json();
+    private final Json json = new Json();
+    private record UnitBase (float health, float armor, float speed, float range, float maxRange) {}
+    private record BulletBase (float damage, float splashDamage, float lightningDamage, float lifetime, float splashDamageRadius, float length) {}
+    private final ObjectMap<UnitType, UnitBase> unitBases = new ObjectMap<>();
+    private final ObjectMap<BulletType, BulletBase> bulletBases = new ObjectMap<>();
+
     public void init(Fi configFolder) {
         Fi configFile = configFolder.child(fileName);
         if (!configFile.exists()) {
@@ -48,8 +53,8 @@ public class RulesChanger {
         }
         try {
             //Not using pretty print instantly bcz it ignores setUsePrototype, so the file cannot be read
-            String rawJson = jason.toJson(allUnits, ObjectMap.class, SerializedUnit.class);
-            String formattedJson = jason.prettyPrint(rawJson);
+            String rawJson = json.toJson(allUnits, ObjectMap.class, SerializedUnit.class);
+            String formattedJson = json.prettyPrint(rawJson);
             configFile.writeString(formattedJson);
             return true;
         } catch (Exception e) {
@@ -62,7 +67,7 @@ public class RulesChanger {
     private boolean loadConfig(Fi configFile) {
         try {
             allUnits.clear();
-            allUnits = jason.fromJson(ObjectMap.class, SerializedUnit.class, configFile);
+            allUnits = json.fromJson(ObjectMap.class, SerializedUnit.class, configFile);
             if (allUnits != null) return true;
             else {
                 Log.err("[ServerUnify] Config is null, which shouldn't be. Check if the config is valid");
@@ -88,11 +93,13 @@ public class RulesChanger {
     }
 
     private void changeUnits(ObjectMap<UnitType, SerializedUnit> changedUnits) {
+        restoreDefaults();
         Log.info("[ServerUnify] Loading rules...");
         ObjectSet<BulletType> modifiedBullets = new ObjectSet<>();
         for (ObjectMap.Entry<UnitType, SerializedUnit> entry : changedUnits.entries()) {
             UnitType unitType = entry.key;
             SerializedUnit serializedUnit = entry.value;
+            rememberUnit(unitType);
             if (serializedUnit.health <= 0) {
                 Log.err("[ServerUnify] Invalid value of health of " + serializedUnit.name + "!");
                 continue;
@@ -130,11 +137,11 @@ public class RulesChanger {
     //Modifying bullets to define damage and range
     private void modifyBullets (BulletType bullet, float damageMultiplier, float rangeMultiplier, ObjectSet<BulletType> modified) {
         if (bullet == null || !modified.add(bullet)) return;
+        rememberBullet(bullet);
         if (damageMultiplier != 1f) {
             bullet.damage *= damageMultiplier;
             bullet.splashDamage *= damageMultiplier;
             bullet.lightningDamage *= damageMultiplier;
-            bullet.shieldDamageMultiplier = damageMultiplier;
         }
         if (rangeMultiplier != 1f) {
             bullet.lifetime *= rangeMultiplier;
@@ -145,8 +152,38 @@ public class RulesChanger {
         if (bullet.fragBullet != null) modifyBullets(bullet.fragBullet, damageMultiplier, rangeMultiplier, modified);
     }
 
+    private void rememberUnit(UnitType u) {
+        if (unitBases.containsKey(u)) return;
+        unitBases.put(u, new UnitBase(u.health, u.armor, u.speed, u.range, u.maxRange));
+    }
+
+    private void rememberBullet(BulletType b) {
+        if (b == null || bulletBases.containsKey(b)) return;
+        float length = b instanceof LaserBulletType l ? l.length
+                : b instanceof ContinuousLaserBulletType c ? c.length : 0f;
+        bulletBases.put(b, new BulletBase(b.damage, b.splashDamage, b.lightningDamage, b.lifetime, b.splashDamageRadius, length));
+        rememberBullet(b.fragBullet);
+    }
+
+    private void restoreDefaults() {
+        for (ObjectMap.Entry<UnitType, UnitBase> e : unitBases.entries()) {
+            UnitType u = e.key; UnitBase b = e.value;
+            u.health = b.health(); u.armor = b.armor(); u.speed = b.speed();
+            u.range = b.range(); u.maxRange = b.maxRange();
+        }
+        for (ObjectMap.Entry<BulletType, BulletBase> e : bulletBases.entries()) {
+            BulletType t = e.key; BulletBase b = e.value;
+            t.damage = b.damage(); t.splashDamage = b.splashDamage();
+            t.lightningDamage = b.lightningDamage();
+            t.lifetime = b.lifetime(); t.splashDamageRadius = b.splashDamageRadius();
+            if (t instanceof LaserBulletType l) l.length = b.length();
+            else if (t instanceof ContinuousLaserBulletType c) c.length = b.length();
+        }
+    }
+
+
     public RulesChanger() {
-        jason.setOutputType(JsonWriter.OutputType.json);
-        jason.setUsePrototypes(false);
+        json.setOutputType(JsonWriter.OutputType.json);
+        json.setUsePrototypes(false);
     }
 }

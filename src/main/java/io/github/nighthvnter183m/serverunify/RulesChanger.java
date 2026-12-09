@@ -15,7 +15,7 @@ import mindustry.type.UnitType;
 import mindustry.type.Weapon;
 
 public class RulesChanger {
-    private final String FILE_NAME = "ServerUnify-Units.json";
+    private final String fileName = "ServerUnify-Units.json";
     //Yes, now class Units is SerializedUnits
     private ObjectMap<String, SerializedUnit> allUnits = new ObjectMap<>();
     private final Json jason = new Json();

@@ -161,7 +161,6 @@ public class RulesChanger {
                     u.armor = unitType.armor;
                 }
             }));
-            unitType.init();
             applied++;
             Log.debug("[ServerUnify] Successfully loaded " + serializedUnit.name);
             for (Weapon weapon : unitType.weapons) if (weapon.bullet != null) modifyBullets(weapon.bullet, serializedUnit.damageMultiplier,

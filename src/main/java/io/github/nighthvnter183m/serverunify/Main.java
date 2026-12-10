@@ -1,6 +1,7 @@
 package io.github.nighthvnter183m.serverunify;
 
 
+import arc.Core;
 import arc.Events;
 import arc.files.Fi;
 import arc.util.CommandHandler;
@@ -15,7 +16,7 @@ public class Main extends Plugin {
     public void init() {
         configFolder = getConfigFolder();
         Events.on(EventType.ServerLoadEvent.class, event -> {
-            rulesChanger.init(configFolder);
+            Core.app.post(() -> rulesChanger.init(configFolder));
         });
     }
 
@@ -27,7 +28,7 @@ public class Main extends Plugin {
     @Override
     public void registerServerCommands (CommandHandler handler) {
         handler.register("reconfigurations", "reload configurations", args -> {
-            rulesChanger.init(configFolder);
+            Core.app.post(() -> rulesChanger.init(configFolder));
         });
     }
 }

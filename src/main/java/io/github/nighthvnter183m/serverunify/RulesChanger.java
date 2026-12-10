@@ -206,9 +206,11 @@ public class RulesChanger {
             u.health = b.health(); u.armor = b.armor(); u.speed = b.speed();
             u.range = b.range(); u.maxRange = b.maxRange();
             Core.app.post(() -> Groups.unit.each(un -> {
-                un.health = (un.health / un.maxHealth) * b.health;
-                un.maxHealth = b.health;
-                un.armor = b.armor;
+                if (un.type == u) {
+                    un.health = (un.health / un.maxHealth) * b.health;
+                    un.maxHealth = b.health;
+                    un.armor = b.armor;
+                }
             }));
         }
         for (ObjectMap.Entry<BulletType, BulletBase> e : bulletBases.entries()) {

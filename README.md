@@ -9,8 +9,10 @@ Built for the **Foundation PvP** server, but usable on any Mindustry server.
 - Automatically generates a config containing every unit in the game with its current values.
 - Changes health, armor and speed for selected units.
 - Scales damage and attack range (including splash damage, lightning, lasers and frag bullets).
-- Applies changes to units that are already on the map.
-- Reloads the config with a server console command, no restart needed.
+- Applies changes to units that are already on the map, keeping their current health ratio.
+- Reloads the config with a server console command, no restart needed. Reloading is idempotent: multipliers are always applied to the original game values, so repeated reloads do not stack.
+- Reverts units to their original stats on reload when you set `isModified` back to `false` or remove a change.
+- Prints a startup banner with the config status and a summary of applied, skipped and unknown units.
 
 ## Requirements
 
@@ -51,11 +53,15 @@ Built for the **Foundation PvP** server, but usable on any Mindustry server.
 | `damageMultiplier` | Damage multiplier (regular, splash and lightning damage)              |
 | `rangeMultiplier`  | Range multiplier (unit, bullets, splash radius and laser length)      |
 
-To modify a unit: edit the values, set `isModified` to `true` and reload the config. Units with `isModified: false` are left untouched.
+To modify a unit: edit the values, set `isModified` to `true` and reload the config. Units with `isModified: false` keep their original stats.
 
-> `health` and `speed` must be greater than zero, and `defenceValue` must not be negative (zero armor is allowed). If a unit has an invalid value, the plugin prints an error to the console and skips that unit; the other units are still processed.
+> **Validation.** `health`, `speed`, `damageMultiplier` and `rangeMultiplier` must be greater than zero, `defenceValue` must not be negative (zero armor is allowed), and all values must be finite numbers. If a unit has an invalid value, the plugin prints an error to the console and skips that unit; the other units are still processed.
 
-If the config is corrupted or cannot be read, the plugin reports it in the log with the `[ServerUnify]` prefix.
+If a unit name in the config does not exist in the game, it is reported as unknown. If the config is corrupted or cannot be read, the plugin reports it in the log with the `[ServerUnify]` prefix.
+
+### Startup banner
+
+After the config is loaded (on server start and on every reload) the plugin prints a banner with the plugin and game versions, the config status (`OK`, `CREATED` or `FAILED`), the number of total and modified units, how many changes were applied, skipped or unknown, and the load time.
 
 ## Commands
 
@@ -70,12 +76,22 @@ The config is also loaded automatically when the server starts.
 ## Building
 
 ```bash
-gradle jar
+./gradlew jar
 ```
 
-The resulting `.jar` is placed in `build/libs/`. Mindustry and Arc are declared as `compileOnly` dependencies, so they are not bundled; the server provides them.
+On Windows use `gradlew.bat jar`. The resulting `.jar` is placed in `build/libs/`. Mindustry and Arc are declared as `compileOnly` dependencies, so they are not bundled; the server provides them.
 
-The repository includes a Gradle Wrapper configuration (Gradle 9.8.2). The `gradlew` / `gradlew.bat` scripts are listed in `.gitignore`, so generate them with `gradle wrapper` if you need them.
+The repository includes the Gradle Wrapper (Gradle 9.8.2), so no separate Gradle installation is needed.
+
+## Testing
+
+```bash
+./gradlew test
+```
+
+Tests use JUnit 5 and Mockito and cover command registration, config creation, applying changes (including repeated reloads) and skipping invalid values.
+
+A GitHub Actions workflow (`.github/workflows/ci.yml`) runs the tests with JDK 17 on every push and pull request to `master`.
 
 ## Roadmap
 

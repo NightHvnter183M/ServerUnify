@@ -5,7 +5,7 @@ import mindustry.Vars;
 import mindustry.core.Version;
 import mindustry.mod.Mods.LoadedMod;
 
-///Is shown after initialing
+///Is shown after initialling
 public class Banner {
 
     private static final String[] LOGO = {

@@ -2,7 +2,6 @@ package io.github.nighthvnter183m.serverunify;
 
 ///Base constructor for all units and their modifications
 public class SerializedUnit {
-    //Changed name (Unit -> SerializedUnit)
     public String name;
     public boolean isModified;
     public float health;

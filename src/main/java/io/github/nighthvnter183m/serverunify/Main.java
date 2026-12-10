@@ -11,6 +11,7 @@ import mindustry.mod.Plugin;
 public class Main extends Plugin {
 
     private final RulesChanger rulesChanger = new RulesChanger();
+    private final DataBaseConnect dataBaseConnect = new DataBaseConnect();
     private Fi configFolder;
     @Override
     public void init() {
@@ -18,6 +19,7 @@ public class Main extends Plugin {
         Events.on(EventType.ServerLoadEvent.class, event -> {
             Core.app.post(() -> rulesChanger.init(configFolder));
         });
+        dataBaseConnect.initDataBase();
     }
 
     @Override

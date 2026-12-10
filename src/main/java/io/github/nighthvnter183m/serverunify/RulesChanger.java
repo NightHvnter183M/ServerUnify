@@ -17,7 +17,6 @@ import mindustry.type.Weapon;
 
 public class RulesChanger {
     private final String fileName = "ServerUnify-Units.json";
-    //Yes, now class Units is SerializedUnits
     private ObjectMap<String, SerializedUnit> allUnits = new ObjectMap<>();
     private final Json json = new Json();
     private record UnitBase (float health, float armor, float speed, float range, float maxRange) {}
@@ -56,6 +55,7 @@ public class RulesChanger {
                 checkChangedUnits();
             } else {
                 Log.err("[ServerUnify] Error loading a " + fileName);
+                restoreDefaults(); //if config couldn't be loaded, plugin sets default values units
             }
         }
         loadTimeMs = System.currentTimeMillis() - start;

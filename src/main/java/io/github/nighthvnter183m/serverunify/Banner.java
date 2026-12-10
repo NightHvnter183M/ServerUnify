@@ -2,12 +2,12 @@ package io.github.nighthvnter183m.serverunify;
 
 import arc.util.Log;
 import mindustry.Vars;
+import mindustry.core.Version;
 import mindustry.mod.Mods.LoadedMod;
 
 ///Is shown after initialing
 public class Banner {
 
-    // Роутер в стиле fastfetch: тело &y (золото), стрелки/хаб &lw (белый)
     private static final String[] LOGO = {
             "&y        .';:cccccccccc:;'.        ",
             "&y     .';:cccccccccccccccc:;'.     ",
@@ -48,8 +48,8 @@ public class Banner {
                 "---------------------",
                 "&lbPlugin:&fr ServerUnify v" + version,
                 "&lbType:&fr server-side plugin",
-                "&lbGame:&fr Mindustry (build 160+)",
-                "&lbJava:&fr 17",
+                "&lbGame:&fr Mindustry v" + Version.build,
+                "&lbJava:&fr" +  Runtime.version(),
                 "&lbAuthor:&fr NightHvnter183M",
                 "&lbServer:&fr Foundation PvP",
                 "&lbLicense:&fr Apache-2.0",

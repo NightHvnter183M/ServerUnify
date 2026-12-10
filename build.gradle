@@ -19,11 +19,17 @@ java {
 dependencies {
     compileOnly "com.github.Anuken.Mindustry:core:v160"
     compileOnly "com.github.Anuken.Arc:arc-core:v160"
+    testImplementation "com.github.Anuken.Mindustry:core:v160"
+    testImplementation "com.github.Anuken.Arc:arc-core:v160"
     testImplementation platform('org.junit:junit-bom:5.10.0')
     testImplementation 'org.junit.jupiter:junit-jupiter'
     testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
+    testImplementation 'org.mockito:mockito-core:5.25.0'
+    testImplementation 'net.bytebuddy:byte-buddy:1.18.17'
+    testImplementation 'net.bytebuddy:byte-buddy-agent:1.18.17'
 }
 
 test {
     useJUnitPlatform()
+    jvmArgs("-XX:+EnableDynamicAgentLoading")
 }

@@ -1,5 +1,6 @@
 package io.github.nighthvnter183m.serverunify;
 
+import arc.Core;
 import arc.files.Fi;
 import arc.struct.ObjectMap;
 import arc.struct.ObjectSet;
@@ -103,7 +104,10 @@ public class RulesChanger {
             SerializedUnit serializedUnit = entry.value;
             if (serializedUnit != null &&  serializedUnit.isModified) {
                 if (unitType != null) changedUnits.put(unitType, serializedUnit);
-                else Log.err("[ServerUnify] - unit not found - " + entry.key);
+                else {
+                    Log.err("[ServerUnify] Unit not found - " + entry.key);
+                    unknown++;
+                }
             }
         }
         changeUnits(changedUnits);
@@ -117,18 +121,28 @@ public class RulesChanger {
             UnitType unitType = entry.key;
             SerializedUnit serializedUnit = entry.value;
             rememberUnit(unitType);
-            if (serializedUnit.health <= 0) {
+            if (serializedUnit.health <= 0 || !Float.isFinite(serializedUnit.health)) {
                 Log.err("[ServerUnify] Invalid value of health of " + serializedUnit.name + "!");
                 skipped++;
                 continue;
             }
-            if (serializedUnit.defenceValue < 0) {
+            if (serializedUnit.defenceValue < 0 || !Float.isFinite(serializedUnit.defenceValue)) {
                 Log.err("[ServerUnify] Invalid value of armor of " + serializedUnit.name + "!");
                 skipped++;
                 continue;
             }
-            if (serializedUnit.speed <= 0) {
+            if (serializedUnit.speed <= 0 || !Float.isFinite(serializedUnit.speed)) {
                 Log.err("[ServerUnify] Invalid value of speed of " + serializedUnit.name + "!");
+                skipped++;
+                continue;
+            }
+            if (serializedUnit.damageMultiplier <= 0 || !Float.isFinite(serializedUnit.damageMultiplier)) {
+                Log.err("[ServerUnify] Invalid value of damage multiplier of " + serializedUnit.name + "!");
+                skipped++;
+                continue;
+            }
+            if (serializedUnit.rangeMultiplier <= 0 || !Float.isFinite(serializedUnit.rangeMultiplier)) {
+                Log.err("[ServerUnify] Invalid value of range multiplier of " + serializedUnit.name + "!");
                 skipped++;
                 continue;
             }
@@ -140,13 +154,13 @@ public class RulesChanger {
                 unitType.maxRange *= serializedUnit.rangeMultiplier;
             }
             //Applies changes for already existing units
-            Groups.unit.each(u -> {
+            Core.app.post(() -> Groups.unit.each(u -> {
                 if (u.type == unitType) {
                     u.health = (u.health / u.maxHealth) * unitType.health;
                     u.maxHealth = unitType.health;
                     u.armor = unitType.armor;
                 }
-            });
+            }));
             unitType.init();
             applied++;
             Log.debug("[ServerUnify] Successfully loaded " + serializedUnit.name);
@@ -191,6 +205,11 @@ public class RulesChanger {
             UnitType u = e.key; UnitBase b = e.value;
             u.health = b.health(); u.armor = b.armor(); u.speed = b.speed();
             u.range = b.range(); u.maxRange = b.maxRange();
+            Core.app.post(() -> Groups.unit.each(un -> {
+                un.health = (un.health / un.maxHealth) * b.health;
+                un.maxHealth = b.health;
+                un.armor = b.armor;
+            }));
         }
         for (ObjectMap.Entry<BulletType, BulletBase> e : bulletBases.entries()) {
             BulletType t = e.key; BulletBase b = e.value;

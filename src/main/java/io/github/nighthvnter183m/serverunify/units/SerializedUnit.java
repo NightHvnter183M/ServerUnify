@@ -1,4 +1,4 @@
-package io.github.nighthvnter183m.serverunify;
+package io.github.nighthvnter183m.serverunify.units;
 
 ///Base constructor for all units and their modifications
 public class SerializedUnit {

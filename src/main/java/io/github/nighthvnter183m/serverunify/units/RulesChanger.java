@@ -1,4 +1,4 @@
-package io.github.nighthvnter183m.serverunify;
+package io.github.nighthvnter183m.serverunify.units;
 
 import arc.Core;
 import arc.files.Fi;
@@ -7,6 +7,7 @@ import arc.struct.ObjectSet;
 import arc.util.Log;
 import arc.util.serialization.Json;
 import arc.util.serialization.JsonWriter;
+import io.github.nighthvnter183m.serverunify.Banner;
 import mindustry.Vars;
 import mindustry.entities.bullet.BulletType;
 import mindustry.entities.bullet.ContinuousLaserBulletType;

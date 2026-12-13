@@ -23,10 +23,14 @@ public class Main extends Plugin {
     @Override
     public void init() {
         configFolder = getConfigFolder();
+        dataBaseConnector.initDataBase();
         Events.on(EventType.ServerLoadEvent.class, event -> {
             Core.app.post(() -> rulesChanger.init(configFolder));
         });
-        dataBaseConnector.initDataBase();
+        Events.on(EventType.PlayerConnect.class, event -> {
+            Player p = event.player;
+            if (dataBaseConnector.isBanned(p.uuid(), p.con.address)) p.kick("You have been banned!");
+        });
     }
 
     @Override

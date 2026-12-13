@@ -12,10 +12,7 @@ import static mindustry.ui.builder.UiBuilder.*;
 
 public class PluginMenuBuilder {
 
-    public static int banMenuId;
-    private BanService banService;
-
-    {
+    public void init() {
         banMenuId = Menus.registerMenuBuilder((player, result) -> {
             if (result.result != null && result.result.startsWith("ban:")) {
                 String reason = result.getString("reason", "");
@@ -27,6 +24,8 @@ public class PluginMenuBuilder {
             }
         });
     }
+    private int banMenuId;
+    private final BanService banService;
 
     public void showBanMenu(Player player) {
         UiBuilder.TableBuilder playerList = table().add(defaults().pad(4).growX().height(45));

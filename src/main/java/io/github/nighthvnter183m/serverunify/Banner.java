@@ -52,7 +52,7 @@ public class Banner {
                 "&lbGame:&fr Mindustry v" + Version.build,
                 "&lbJava:&fr" +  Runtime.version(),
                 "&lbAuthor:&fr NightHvnter183M",
-                "&lbServer:&fr Foundation PvP",
+                "&lbStorage:&fr SQLite",
                 "&lbLicense:&fr Apache-2.0",
                 "&lbConfig:&fr ServerUnify-Units.json",
                 "&lbStatus:&fr " + status,

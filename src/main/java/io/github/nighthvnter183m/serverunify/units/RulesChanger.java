@@ -45,6 +45,7 @@ public class RulesChanger {
         configCreated = false;
         Fi configFile = configFolder.child(fileName);
         if (!configFile.exists()) {
+            restoreDefaults();
             configOk = createConfig(configFile);
             configCreated = configOk;
             if (configOk) Log.info("[ServerUnify] Created a " + fileName + "!");
@@ -86,12 +87,13 @@ public class RulesChanger {
     private boolean loadConfig(Fi configFile) {
         try {
             allUnits.clear();
-            allUnits = json.fromJson(ObjectMap.class, SerializedUnit.class, configFile);
-            if (allUnits != null) return true;
-            else {
-                Log.err("[ServerUnify] Config is null, which shouldn't be. Check if the config is valid");
+            ObjectMap<String, SerializedUnit> loaded = json.fromJson(ObjectMap.class, SerializedUnit.class, configFile);
+            if (loaded == null) {
+                Log.err("[ServerUnify] Config is null. Check if the config is valid");
                 return false;
             }
+            allUnits = loaded;
+            return true;
         } catch (Exception e) {
             Log.err("[ServerUnify] Failed to load a config:", e);
             return false;

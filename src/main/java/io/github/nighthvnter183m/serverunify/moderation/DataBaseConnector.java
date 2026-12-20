@@ -1,95 +1,210 @@
 package io.github.nighthvnter183m.serverunify.moderation;
 
-import arc.util.Log;
+import arc.util.serialization.Jval;
 import org.sqlite.SQLiteDataSource;
 
+import java.nio.file.Path;
 import java.sql.*;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.UUID;
 
-public class DataBaseConnector {
+public final class DataBaseConnector implements AutoCloseable {
+    public record Actor(String id, String name) {}
+    public record Target(String uuid, String name, String ip) {}
+    public record Punishment(long id, String type, String name, String reason, long expiry) {
+        public String describe() {
+            String duration = expiry == -1 ? "permanent" :
+                    Math.max(1, (expiry - System.currentTimeMillis() + 59_999) / 60_000) + " min left";
+            return "#" + id + " " + type + " " + name + " (" + duration + ")" +
+                    (reason.isBlank() ? "" : " — " + reason);
+        }
+    }
+    public record Event(String id, String payload) {}
 
-    private Connection conn;
+    private static final String ACTIVE = "revoked_at IS NULL AND (expiry = -1 OR expiry > ?)";
+    private static final String COLUMNS = "rowid, pun_type, target_name, reason, expiry";
+    private final Connection conn;
+    private final boolean forwardEvents;
 
-    ///Called to create or to connect a database
-    public void initDataBase() {
-        SQLiteDataSource dataSource = new SQLiteDataSource();
-        dataSource.setUrl("jdbc:sqlite:config/mods/ServerUnify/server-unify.db");
+    public DataBaseConnector(Path file, boolean forwardEvents) throws SQLException {
+        this.forwardEvents = forwardEvents;
+        SQLiteDataSource source = new SQLiteDataSource();
+        source.setUrl("jdbc:sqlite:" + file.toAbsolutePath());
+        conn = source.getConnection();
         try {
-            this.conn = dataSource.getConnection();
-            try (Statement stmt = this.conn.createStatement()) {
-                stmt.execute("""
+            transaction(() -> {
+                initialize();
+                return null;
+            });
+        } catch (SQLException e) {
+            conn.close();
+            throw e;
+        }
+    }
+
+    private void initialize() throws SQLException {
+        try (Statement stmt = conn.createStatement()) {
+            // Keep all prototype rows and their rowids when upgrading the v0.1 schema.
+            stmt.execute("""
                 CREATE TABLE IF NOT EXISTS punishments (
-                    pun_type TEXT NOT NULL,
-                    target_uuid TEXT NOT NULL,
-                    target_name TEXT NOT NULL,
-                    target_ip TEXT NOT NULL,
-                    reason TEXT NOT NULL,
-                    expiry INTEGER NOT NULL,
-                    moderator_uuid TEXT NOT NULL,
-                    moderator_name TEXT NOT NULL
-                );
+                    id INTEGER PRIMARY KEY,
+                    pun_type TEXT NOT NULL, target_uuid TEXT NOT NULL, target_name TEXT NOT NULL,
+                    target_ip TEXT NOT NULL, reason TEXT NOT NULL, expiry INTEGER NOT NULL,
+                    moderator_uuid TEXT NOT NULL, moderator_name TEXT NOT NULL,
+                    revoked_at INTEGER, revoked_by TEXT, revoked_name TEXT
+                )
                 """);
+            boolean legacy;
+            try (ResultSet rs = stmt.executeQuery(
+                    "SELECT 1 FROM pragma_table_info('punishments') WHERE name='revoked_at'")) {
+                legacy = !rs.next();
             }
-            Log.info("[ServerUnify]: Successfully loaded database");
-        } catch (SQLException e) {
-            Log.err("[ServerUnify] Error initialling database! ", e);
+            if (legacy) {
+                stmt.execute("ALTER TABLE punishments ADD COLUMN revoked_at INTEGER");
+                stmt.execute("ALTER TABLE punishments ADD COLUMN revoked_by TEXT");
+                stmt.execute("ALTER TABLE punishments ADD COLUMN revoked_name TEXT");
+                stmt.execute("UPDATE punishments SET expiry = -1 WHERE expiry = " + Long.MAX_VALUE / 4);
+            }
+            stmt.execute("CREATE INDEX IF NOT EXISTS by_player ON punishments(target_uuid, pun_type, expiry)");
+            stmt.execute("CREATE INDEX IF NOT EXISTS by_ip ON punishments(target_ip, pun_type, expiry)");
+            stmt.execute("CREATE TABLE IF NOT EXISTS discord_outbox (id TEXT PRIMARY KEY, payload TEXT NOT NULL)");
         }
     }
 
-    public boolean ban(String modNickName, String modUuid, String targetNickName, String targetUuid, String targetIp, int period,  String reason) {
-        String sql = "INSERT INTO punishments(pun_type, target_uuid, target_name, target_ip, reason, expiry, moderator_uuid, moderator_name) VALUES (?, ?, ?, ?, ?, ?, ?, ?)";
-        long durationMs = period == -1 ? Long.MAX_VALUE / 4 : period * 60_000L;
-        try (PreparedStatement stmt = conn.prepareStatement(sql)) {
-            stmt.setString(1, "ban");
-            stmt.setString(2, targetUuid);
-            stmt.setString(3, targetNickName);
-            stmt.setString(4, targetIp);
-            stmt.setString(5, reason);
-            stmt.setLong(6, durationMs);
-            stmt.setString(7, modUuid);
-            stmt.setString(8, modNickName);
+    private interface Operation<T> { T run() throws SQLException; }
 
-            stmt.executeUpdate();
-            return true;
-        } catch (SQLException e) {
-            Log.err("[ServerUnify] Error saving ban to database", e);
-            return false;
+    private <T> T transaction(Operation<T> operation) throws SQLException {
+        conn.setAutoCommit(false);
+        try {
+            T result = operation.run();
+            conn.commit();
+            return result;
+        } catch (SQLException | RuntimeException e) {
+            conn.rollback();
+            throw e;
+        } finally {
+            conn.setAutoCommit(true);
         }
     }
 
-    public void unban(String uuid) {
-
-    }
-
-    public void mute(String modNickName, String modUuid, String targetNickName, String targetUuid, String targetIp, int period, String... reason) {
-
-    }
-
-    public void unmute(String uuid) {
-
-    }
-
-    public boolean isBanned(String uuid, String ip) {
-        String sql = """
-                SELECT 1 FROM punishments
-                WHERE pun_type = 'ban'
-                AND (target_uuis  = ? or target_ip = ?)
-                AND (expiry = -1 OR expiry > ?)
-                LIMIT 1
-                """;
+    // Only bans also match on IP. An empty address must never match unrelated players.
+    public synchronized Punishment find(String type, String uuid, String ip) throws SQLException {
+        boolean match = "ban".equals(type) && ip != null && !ip.isBlank();
+        String sql = "SELECT " + COLUMNS + " FROM punishments WHERE pun_type=? AND " + ACTIVE
+                + (match ? " AND (target_uuid=? OR target_ip=?)" : " AND target_uuid=?") + " LIMIT 1";
         try (PreparedStatement stmt = conn.prepareStatement(sql)) {
-            stmt.setString(1, uuid);
-            stmt.setString(2, ip);
-            stmt.setLong(3, System.currentTimeMillis());
+            stmt.setString(1, type);
+            stmt.setLong(2, System.currentTimeMillis());
+            stmt.setString(3, uuid);
+            if (match) stmt.setString(4, ip);
             try (ResultSet rs = stmt.executeQuery()) {
-                return rs.next();
+                return rs.next() ? read(rs) : null;
             }
-        } catch (SQLException e) {
-            Log.err("[ServerUnify] Error checking if a player is banned", e);
-            return false;
         }
     }
 
-    public boolean isMuted() {
-        return false;
+    public synchronized Punishment apply(String type, Target target, Actor moderator, int minutes, String reason)
+            throws SQLException {
+        if (!type.equals("ban") && !type.equals("mute")) throw new IllegalArgumentException("Invalid type");
+        if (minutes != -1 && minutes <= 0) throw new IllegalArgumentException("Invalid duration");
+        long expiry = minutes == -1 ? -1 : System.currentTimeMillis() + minutes * 60_000L;
+        return transaction(() -> {
+            if (find(type, target.uuid(), target.ip()) != null) return null;
+            try (PreparedStatement stmt = conn.prepareStatement("""
+                    INSERT INTO punishments(pun_type,target_uuid,target_name,target_ip,reason,expiry,
+                        moderator_uuid,moderator_name) VALUES(?,?,?,?,?,?,?,?) RETURNING rowid
+                    """)) {
+                stmt.setString(1, type);
+                stmt.setString(2, target.uuid());
+                stmt.setString(3, target.name());
+                stmt.setString(4, target.ip());
+                stmt.setString(5, reason);
+                stmt.setLong(6, expiry);
+                stmt.setString(7, moderator.id());
+                stmt.setString(8, moderator.name());
+                long id;
+                try (ResultSet rs = stmt.executeQuery()) {
+                    if (!rs.next()) throw new SQLException("No case ID returned");
+                    id = rs.getLong(1);
+                }
+                Punishment punishment = new Punishment(id, type, target.name(), reason, expiry);
+                enqueue(type, punishment, moderator);
+                return punishment;
+            }
+        });
+    }
+
+    public synchronized Punishment revoke(String type, long id, Actor moderator) throws SQLException {
+        return transaction(() -> {
+            String sql = "UPDATE punishments SET revoked_at=?, revoked_by=?, revoked_name=?"
+                    + " WHERE rowid=? AND pun_type=? AND " + ACTIVE + " RETURNING " + COLUMNS;
+            try (PreparedStatement stmt = conn.prepareStatement(sql)) {
+                long now = System.currentTimeMillis();
+                stmt.setLong(1, now);
+                stmt.setString(2, moderator.id());
+                stmt.setString(3, moderator.name());
+                stmt.setLong(4, id);
+                stmt.setString(5, type);
+                stmt.setLong(6, now);
+                Punishment punishment;
+                try (ResultSet rs = stmt.executeQuery()) {
+                    if (!rs.next()) return null;
+                    punishment = read(rs);
+                }
+                enqueue("un" + type, punishment, moderator);
+                return punishment;
+            }
+        });
+    }
+
+    private static Punishment read(ResultSet rs) throws SQLException {
+        return new Punishment(rs.getLong(1), rs.getString(2), rs.getString(3), rs.getString(4), rs.getLong(5));
+    }
+
+    public synchronized List<Punishment> active(int offset, int count) throws SQLException {
+        List<Punishment> result = new ArrayList<>();
+        try (PreparedStatement stmt = conn.prepareStatement("SELECT " + COLUMNS +
+                " FROM punishments WHERE " + ACTIVE + " ORDER BY rowid DESC LIMIT ? OFFSET ?")) {
+            stmt.setLong(1, System.currentTimeMillis());
+            stmt.setInt(2, count);
+            stmt.setInt(3, offset);
+            try (ResultSet rs = stmt.executeQuery()) {
+                while (rs.next()) result.add(read(rs));
+            }
+        }
+        return result;
+    }
+
+    private void enqueue(String action, Punishment p, Actor actor) throws SQLException {
+        if (!forwardEvents) return;
+        String id = UUID.randomUUID().toString();
+        Jval event = Jval.newObject().put("id", id).put("action", action).put("case", p.id())
+                .put("target", p.name()).put("moderator", actor.name()).put("reason", p.reason())
+                .put("expiry", p.expiry()).put("time", System.currentTimeMillis());
+        try (PreparedStatement stmt = conn.prepareStatement("INSERT INTO discord_outbox VALUES(?,?)")) {
+            stmt.setString(1, id);
+            stmt.setString(2, event.toString(Jval.Jformat.plain));
+            stmt.executeUpdate();
+        }
+    }
+
+    public synchronized Event nextEvent() throws SQLException {
+        try (Statement stmt = conn.createStatement();
+             ResultSet rs = stmt.executeQuery("SELECT id,payload FROM discord_outbox ORDER BY rowid LIMIT 1")) {
+            return rs.next() ? new Event(rs.getString(1), rs.getString(2)) : null;
+        }
+    }
+
+    public synchronized void acknowledge(String id) throws SQLException {
+        try (PreparedStatement stmt = conn.prepareStatement("DELETE FROM discord_outbox WHERE id=?")) {
+            stmt.setString(1, id);
+            stmt.executeUpdate();
+        }
+    }
+
+    @Override
+    public synchronized void close() throws SQLException {
+        conn.close();
     }
 }

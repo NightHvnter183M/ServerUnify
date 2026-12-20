@@ -18,6 +18,7 @@ import org.junit.jupiter.api.io.TempDir;
 import java.nio.file.Path;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.*;
@@ -110,6 +111,29 @@ public class RulesChangerTest {
         assertEquals(75f, bullet.lifetime);
         assertEquals(40f, frag.damage);
         assertEquals(120f, frag.length);
+    }
+
+    @Test
+    void regeneratesOriginalStatsAndRecoversFromNull() {
+        Fi folder = new Fi(tempDir.toFile());
+        Fi file = folder.child("ServerUnify-Units.json");
+        file.writeString("""
+                {"dagger":{"isModified":true,"health":300,"defenceValue":2,"speed":1,
+                "damageMultiplier":2,"rangeMultiplier":1}}
+                """);
+        rulesChanger.init(folder);
+        assertEquals(300f, dagger.health);
+        file.delete();
+        rulesChanger.init(folder);
+        assertEquals(150f, dagger.health);
+        String valid = file.readString();
+        file.writeString("null");
+        rulesChanger.init(folder);
+        assertFalse(rulesChanger.configOk);
+        file.writeString(valid);
+        rulesChanger.init(folder);
+        assertTrue(rulesChanger.configOk);
+        assertEquals(1, rulesChanger.totalUnits());
     }
 
     @Test

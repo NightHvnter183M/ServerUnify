@@ -3,7 +3,7 @@ plugins {
 }
 
 group = 'io.github.nighthvnter183m.serverunify'
-version = '0.1'
+version = '0.2.1'
 
 repositories {
     mavenCentral()
@@ -31,6 +31,7 @@ dependencies {
 }
 
 jar {
+    from('LICENSE') { into 'META-INF' }
     duplicatesStrategy = DuplicatesStrategy.EXCLUDE
     from {
         configurations.runtimeClasspath.collect { it.isDirectory() ? it : zipTree(it) }

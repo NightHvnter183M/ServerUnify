@@ -1,6 +1,6 @@
 # ServerUnify
 
-A server-side plugin for [Mindustry](https://github.com/Anuken/Mindustry) that lets you tweak unit stats through a single JSON file, with no code changes or rebuilds.
+A server-side plugin for [Mindustry](https://github.com/Anuken/Mindustry) with configurable unit stats, SQLite moderation and optional DoctorBot integration.
 
 Built for the **Foundation PvP** server, but usable on any Mindustry server.
 
@@ -23,7 +23,15 @@ Built for the **Foundation PvP** server, but usable on any Mindustry server.
 
 1. Download or build the plugin `.jar` (see [Building](#building)).
 2. Put it into the server's mods folder (`config/mods/`).
-3. Start the server. On the first launch the plugin creates `ServerUnify-Units.json` in the plugin's config folder.
+3. Start the server. The plugin creates three files in `config/mods/ServerUnify/`.
+
+| File | Purpose |
+|------|---------|
+| `ServerUnify-Units.json` | Unit stats. Reload with `reconfigurations`. |
+| `server-unify.db` | Local SQLite database for moderation and pending logs. |
+| `DoctorBot.json` | Optional Discord connection. Restart the server after editing. |
+
+**Standalone mode is the default.** Unit configuration and in-game moderation work without a bot, Discord account or external database. Distribute only the JAR. Keep the database and bot credentials private.
 
 ## Configuration
 
@@ -69,9 +77,51 @@ Server console commands:
 
 | Command             | Description                        |
 |---------------------|------------------------------------|
-| `reconfigurations`  | Reload the config and apply it     |
+| `reconfigurations`  | Reload unit settings only          |
 
 The config is also loaded automatically when the server starts.
+
+### Moderation
+
+In-game commands require Mindustry admin permissions.
+
+| Command | Action |
+|---------|--------|
+| `/aban`, `/amute` | Enter a reason and duration in minutes, then select an online player. Use `-1` for permanent. |
+| `/apunishments [page]` | List active cases. |
+| `/aunban <case>`, `/aunmute <case>` | Revoke a case, including when the player is offline. |
+
+Bans match UUID or IP. Players sharing an IP can be affected. Mutes match UUID and cover normal and team chat.
+The plugin stores cases in `server-unify.db` under its config folder. Back up this file before upgrading.
+Version 0.1 saved durations without a start time. Permanent bans are migrated. Old temporary bans that
+have already expired according to their stored value need to be reviewed manually.
+
+### DoctorBot
+
+After the first start, edit `config/mods/ServerUnify/DoctorBot.json` and restart the game server.
+The generated file contains `"enabled": false`. Set it to `true` only after setting up your own DoctorBot instance. Use a JSON boolean without quotes.
+
+**Upgrading from 0.2** — files without `enabled` stay offline until you add `"enabled": true`. To disconnect, set it back to `false` and restart. You can keep the other settings. The plugin stops polling and queuing new Discord logs. Previously queued events remain in SQLite and will be sent when the bridge is enabled again. Check the destination before switching bots.
+
+```json
+{
+  "enabled": true,
+  "url": "https://bot.example.com/serverunify",
+  "server": "pvp",
+  "token": "REPLACE_WITH_UNIQUE_RANDOM_TOKEN"
+}
+```
+
+Use a different name and secret for each server. Generate the secret with `python -c "import secrets; print(secrets.token_hex(32))"`.
+Use 1–32 lowercase letters, digits, underscores or hyphens for the server name. The token must contain 32–128 letters, digits, underscores or hyphens. Never use the Discord bot token here.
+
+Set `SERVERUNIFY_SERVERS=pvp:YOUR_SECRET` and `SERVERUNIFY_GUILD_ID` in DoctorBot's `.env`. Set `SERVERUNIFY_ROLE_ID` to allow a moderator role in addition to Discord administrators. Logs go to `SERVERUNIFY_LOG_CHANNEL_ID` or fall back to `LOG_CHANNEL_ID`. Proxy HTTPS requests under `/serverunify/` to DoctorBot on port 8787, preserving the path and authentication headers. See DoctorBot's README for deployment details.
+Pterodactyl only needs outbound HTTPS. No extra port or certificate is needed on the game server.
+DoctorBot supports `/su online`, `/su active`, `/su ban`, `/su mute`, `/su unban` and `/su unmute`.
+While configured, the plugin queues moderation logs in SQLite until the bot confirms delivery.
+Logs include the server name, action, case ID, player and moderator names, reason, timestamp and expiry. Online queries return the map, player names, session IDs and admin status. The bridge omits IP addresses and Mindustry UUIDs.
+
+Verify the connection with `/su online server:pvp`. Use current player IDs for bans and mutes and case IDs from `/su active` to revoke them. If the server appears offline, check the startup log, HTTPS endpoint and matching server name and token. Invalid settings disable the bridge without disabling local moderation.
 
 ## Building
 
@@ -89,13 +139,13 @@ The repository includes the Gradle Wrapper (Gradle 9.8.2), so no separate Gradle
 ./gradlew test
 ```
 
-Tests use JUnit 5 and Mockito and cover command registration, config creation, applying changes (including repeated reloads) and skipping invalid values.
+Tests use JUnit 5 and Mockito and cover command registration, config creation and reloads, permissions, SQLite migration, bans, mutes and pending Discord logs.
 
 A GitHub Actions workflow (`.github/workflows/ci.yml`) runs the tests with JDK 17 on every push and pull request to `master`.
 
 ## Roadmap
 
-Functionality from [ATools](https://github.com/NightHvnter183M/Atools), the admin tools plugin for Mindustry, will be migrated into ServerUnify in the future.
+Moderation menus and SQLite storage are available. Further ATools features may be added in future releases.
 
 ## License
 

@@ -87,9 +87,22 @@ In-game commands require Mindustry admin permissions.
 
 | Command | Action |
 |---------|--------|
-| `/aban`, `/amute` | Enter a reason and duration in minutes, then select an online player. Use `-1` for permanent. |
+| `/aban`, `/amute` | Choose an online player, set reasons and duration, then apply the ban or mute. |
 | `/apunishments [page]` | List active cases. |
 | `/aunban <case>`, `/aunmute <case>` | Revoke a case, including when the player is offline. |
+
+Use **Change** (the return arrow on narrow screens) to pick a different player. This resets the form.
+Mindustry's **Back** button closes the menu without applying anything.
+
+- Open **Choose reasons** to select one or more presets. Tap a selected reason again to remove it.
+  Any custom text is appended to the presets. The combined reason can contain up to 200 characters.
+  Leaving both blank records `Reason unspecified`.
+- The duration starts at **3d**. The other buttons are **Permanent**, **1mo**, **1w**, **1d**, **12h** and **8h**.
+- A custom time overrides the highlighted button. Clear the field to use the button again.
+  Combine whole months (30 days), weeks, days, hours and minutes, for example `3mo 7d`, `1d 8h` or `45m`.
+  Plain numbers still mean minutes and `-1` means permanent. Invalid entries keep the form open.
+
+The presets live in the [PunishmentForm enums](src/main/java/io/github/nighthvnter183m/serverunify/ui/PunishmentForm.java).
 
 Bans match UUID or IP. Players sharing an IP can be affected. Mutes match UUID and cover normal and team chat.
 The plugin stores cases in `server-unify.db` under its config folder. Back up this file before upgrading.

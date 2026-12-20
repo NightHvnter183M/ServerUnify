@@ -2,6 +2,9 @@ package io.github.nighthvnter183m.serverunify.ui;
 
 import io.github.nighthvnter183m.serverunify.moderation.BanService;
 import io.github.nighthvnter183m.serverunify.moderation.DataBaseConnector;
+import io.github.nighthvnter183m.serverunify.moderation.DataBaseConnector.Actor;
+import io.github.nighthvnter183m.serverunify.moderation.DataBaseConnector.Punishment;
+import io.github.nighthvnter183m.serverunify.moderation.DataBaseConnector.Target;
 import mindustry.Vars;
 import mindustry.gen.*;
 import mindustry.net.Net;
@@ -176,5 +179,107 @@ class PluginMenuBuilderTest {
         click("apply");
         verify(admin).sendMessage(contains("permissions"));
         assertTrue(db.active(0, 1).isEmpty());
+    }
+
+    private Punishment createCase(int index, int minutes) throws SQLException {
+        var offline = new Target("offline" + index, "Flare " + index, "192.0.2." + index);
+        return db.apply("ban", offline, new Actor("staff", "Doctor"), minutes, "Griefing, Note");
+    }
+
+    @Test
+    void caseListPaginatesAndReturnsToAnExistingPageAfterRevocation() throws SQLException {
+        for (int i = 1; i <= 6; i++) createCase(i, 60);
+        menu.showCases(admin, "2");
+        long pageTwo = screen.token;
+        assertTrue(screen.builder.toString().contains("case:1"));
+        click("case:6");
+        assertEquals(pageTwo, screen.token);
+        click("previous");
+        assertTrue(screen.builder.toString().contains("case:6"));
+        click("next");
+        click("case:1");
+        click("confirm-revoke");
+        assertEquals(6, db.activeCount());
+        click("revoke");
+        assertTrue(update.builder.toString().contains("Confirm revoke"));
+        click("cancel-revoke");
+        click("confirm-revoke");
+        assertEquals(6, db.activeCount());
+        click("revoke");
+        click("confirm-revoke");
+        assertEquals(5, db.activeCount());
+        assertTrue(screen.builder.toString().contains("case:6"));
+        assertNull(db.find("ban", "offline1", null));
+    }
+
+    @Test
+    void editsAnOfflineBanWithoutReapplyingIt() throws SQLException {
+        var original = createCase(1, 60);
+        menu.showCases(admin, "1");
+        click("case:1");
+        assertTrue(screen.builder.toString().contains("Griefing"));
+        assertTrue(screen.builder.toString().contains("Note"));
+        click("expand");
+        click("reason:SPAM");
+        click("duration:MONTH");
+        click("keep");
+        submit("save", "", "Ignored warnings");
+        var edited = db.find("ban", "offline1", null);
+        assertEquals(original.id(), edited.id());
+        assertEquals(original.expiry(), edited.expiry());
+        assertEquals("Griefing, Spam, Ignored warnings", edited.reason());
+        assertEquals(1, db.activeCount());
+        click("case:1");
+        submit("save", "-2h", "Ignored warnings");
+        assertEquals("error", update.tableId);
+        assertEquals(edited, db.find("ban", "offline1", null));
+        submit("save", "+1d 8h", "Ignored warnings");
+        assertEquals(edited.expiry() + 1920 * 60_000L, db.find("ban", "offline1", null).expiry());
+        click("case:1");
+        submit("save", "-8h", "Ignored warnings");
+        assertEquals(edited.expiry() + 1440 * 60_000L, db.find("ban", "offline1", null).expiry());
+    }
+
+    @Test
+    void convertsPermanentMuteToTimedAndBack() throws SQLException {
+        db.apply("mute", new Target("offline", "Cobalt", ""), new Actor("mod", "Staff"), -1, "Spam");
+        menu.showCases(admin, "1");
+        click("case:1");
+        submit("save", "+2h", "");
+        assertEquals("error", update.tableId);
+        click("duration:DAY");
+        long now = System.currentTimeMillis();
+        click("save");
+        var timed = db.find("mute", "offline", null);
+        assertTrue(timed.expiry() >= now + 86400000L);
+        assertTrue(timed.expiry() <= System.currentTimeMillis() + 86400000L);
+        click("case:1");
+        click("duration:PERMANENT");
+        click("save");
+        assertEquals(-1, db.find("mute", "offline", null).expiry());
+        click("case:1");
+        click("revoke");
+        click("confirm-revoke");
+        assertTrue(screen.builder.toString().contains("No active"));
+    }
+
+    @Test
+    void staleViewsAndLostPermissionsCannotModifyCases() throws SQLException {
+        var original = createCase(1, -1);
+        menu.showCases(admin, "1");
+        click("case:1");
+        var stale = new MenuResult("save");
+        stale.token = screen.token;
+        assertTrue(db.edit(original, "Updated by staff", -1, new Actor("staff", "Doctor")));
+        submit("save", "4h", "Overwritten");
+        assertTrue(screen.builder.toString().contains("changed or expired"));
+        assertEquals("Updated by staff", db.find("ban", "offline1", null).reason());
+        click("case:1");
+        Menus.menuBuilderChoose(admin, screen.id, stale);
+        click("revoke");
+        admin.admin = false;
+        click("confirm-revoke");
+        verify(admin).sendMessage(contains("permissions"));
+        assertEquals(1, db.activeCount());
     }
 }

@@ -32,6 +32,42 @@ final class PunishmentForm {
     final EnumSet<Reason> reasons = EnumSet.noneOf(Reason.class);
     Duration duration = Duration.THREE_DAYS;
     boolean expanded;
+    String detail = "";
+
+    static PunishmentForm existing(String reason) {
+        var form = new PunishmentForm();
+        form.duration = null; // Keep the original expiry until a replacement is chosen.
+        // Saved cases have one combined string. Only unpack a prefix in the order we write it.
+        for (Reason preset : Reason.values()) {
+            if (reason.equals(preset.label)) {
+                form.reasons.add(preset);
+                reason = "";
+                break;
+            }
+            if (reason.startsWith(preset.label + ", ")) {
+                form.reasons.add(preset);
+                reason = reason.substring(preset.label.length() + 2);
+            }
+        }
+        form.detail = form.reasons.isEmpty() && reason.equals("Reason unspecified") ? "" : reason;
+        return form;
+    }
+
+    long editedExpiry(long original, String custom, long now) {
+        String text = custom.strip();
+        if (text.isEmpty() && duration == null) return original;
+        if (text.startsWith("+") || text.startsWith("-")) {
+            if (original == -1) throw new IllegalArgumentException("Set a new time for a permanent case.");
+            if (text.equals("-1")) throw new IllegalArgumentException("Use -1m for one minute or choose Permanent.");
+            int amount = DurationParser.minutes(text.substring(1));
+            if (amount < 1) throw new IllegalArgumentException("Enter a positive time adjustment.");
+            long adjusted = original + (text.startsWith("+") ? 1L : -1L) * amount * 60_000L;
+            if (adjusted <= now) throw new IllegalArgumentException("Use Revoke to end this case.");
+            return adjusted;
+        }
+        int value = minutes(text);
+        return value == -1 ? -1 : now + value * 60_000L;
+    }
 
     int minutes(String custom) {
         if (!custom.isBlank()) return DurationParser.minutes(custom);

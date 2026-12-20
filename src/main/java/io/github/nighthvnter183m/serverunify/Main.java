@@ -76,8 +76,8 @@ public class Main extends Plugin {
             });
         }
         handler.<Player>register("apunishments", "[page]", "show active punishments", (args, player) -> {
-            if (banService == null) player.sendMessage("[red]Moderation unavailable.");
-            else banService.execute(player, "active", args.length == 0 ? "1" : args[0], "0", "");
+            if (pluginMenuBuilder == null) player.sendMessage("[red]Moderation unavailable.");
+            else pluginMenuBuilder.showCases(player, args.length == 0 ? "1" : args[0]);
         });
     }
 

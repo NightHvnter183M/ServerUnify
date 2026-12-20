@@ -46,4 +46,29 @@ class PunishmentFormTest {
         assertEquals(200, form.reason("x".repeat(194)).length());
         assertThrows(IllegalArgumentException.class, () -> form.reason("x".repeat(195)));
     }
+
+    @Test
+    void restoresCombinedReasonsWithoutReorderingCustomText() {
+        for (String reason : new String[]{"Griefing, Spam, custom, other", "Just custom", "Spam, Griefing",
+                "Griefing, Griefing", "Reason unspecified", "Inappropriate name"}) {
+            var form = PunishmentForm.existing(reason);
+            assertEquals(reason, form.reason(form.detail));
+        }
+    }
+
+    @Test
+    void customEditsOverridePresetsAndRespectTheOriginalDeadline() {
+        long now = 1_800_000_000_000L;
+        long original = now + 86400001L;
+        var form = PunishmentForm.existing("Spam");
+        assertEquals(original, form.editedExpiry(original, "", now));
+        form.duration = Duration.PERMANENT;
+        assertEquals(original - 60000, form.editedExpiry(original, "-1m", now));
+        assertEquals(original + 3600000, form.editedExpiry(original, "+1h", now));
+        assertEquals(now + 86400000, form.editedExpiry(original, "1d", now));
+        assertEquals(-1, form.editedExpiry(original, "", now));
+        for (String invalid : new String[]{"--1", "+", "0h", "-1", "-2d", "+1w bad"}) {
+            assertThrows(IllegalArgumentException.class, () -> form.editedExpiry(original, invalid, now));
+        }
+    }
 }

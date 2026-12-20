@@ -66,6 +66,14 @@ public final class DataBaseConnector implements AutoCloseable {
                 stmt.execute("ALTER TABLE punishments ADD COLUMN revoked_name TEXT");
                 stmt.execute("UPDATE punishments SET expiry = -1 WHERE expiry = " + Long.MAX_VALUE / 4);
             }
+            stmt.execute("""
+                CREATE TABLE IF NOT EXISTS punishment_edits (
+                    case_id INTEGER NOT NULL, edited_at INTEGER NOT NULL,
+                    moderator_uuid TEXT NOT NULL, moderator_name TEXT NOT NULL,
+                    old_reason TEXT, old_expiry INTEGER NOT NULL,
+                    new_reason TEXT NOT NULL, new_expiry INTEGER NOT NULL
+                )
+                """);
             stmt.execute("CREATE INDEX IF NOT EXISTS by_player ON punishments(target_uuid, pun_type, expiry)");
             stmt.execute("CREATE INDEX IF NOT EXISTS by_ip ON punishments(target_ip, pun_type, expiry)");
             stmt.execute("CREATE TABLE IF NOT EXISTS discord_outbox (id TEXT PRIMARY KEY, payload TEXT NOT NULL)");
@@ -135,8 +143,62 @@ public final class DataBaseConnector implements AutoCloseable {
         });
     }
 
-    public synchronized Punishment revoke(String type, long id, Actor moderator) throws SQLException {
+    // Compare the snapshot shown to the admin inside the same transaction as the write.
+    private boolean current(Punishment expected) throws SQLException {
+        try (PreparedStatement stmt = conn.prepareStatement(
+                "SELECT " + COLUMNS + " FROM punishments WHERE rowid=? AND " + ACTIVE)) {
+            stmt.setLong(1, expected.id());
+            stmt.setLong(2, System.currentTimeMillis());
+            try (ResultSet rs = stmt.executeQuery()) {
+                return rs.next() && expected.equals(read(rs));
+            }
+        }
+    }
+
+    public synchronized boolean edit(Punishment expected, String reason, long expiry, Actor moderator)
+            throws SQLException {
+        if (reason.length() > 200) throw new IllegalArgumentException("Reason is too long.");
         return transaction(() -> {
+            if (!current(expected)) return false;
+            long now = System.currentTimeMillis();
+            if (expiry != -1 && expiry <= now) throw new IllegalArgumentException("Use Revoke to end a case.");
+            try (PreparedStatement stmt = conn.prepareStatement(
+                    "UPDATE punishments SET reason=?, expiry=? WHERE rowid=? AND " + ACTIVE)) {
+                stmt.setString(1, reason);
+                stmt.setLong(2, expiry);
+                stmt.setLong(3, expected.id());
+                stmt.setLong(4, now);
+                if (stmt.executeUpdate() != 1) return false;
+            }
+            try (PreparedStatement stmt = conn.prepareStatement("""
+                    INSERT INTO punishment_edits
+                    (case_id, edited_at, moderator_uuid, moderator_name, old_reason, old_expiry, new_reason, new_expiry)
+                    VALUES(?,?,?,?,?,?,?,?)""")) {
+                stmt.setLong(1, expected.id());
+                stmt.setLong(2, now);
+                stmt.setString(3, moderator.id());
+                stmt.setString(4, moderator.name());
+                stmt.setString(5, expected.reason());
+                stmt.setLong(6, expected.expiry());
+                stmt.setString(7, reason);
+                stmt.setLong(8, expiry);
+                stmt.executeUpdate();
+            }
+            return true;
+        });
+    }
+
+    public synchronized Punishment revoke(String type, long id, Actor moderator) throws SQLException {
+        return revoke(type, id, moderator, null);
+    }
+
+    public synchronized Punishment revoke(Punishment expected, Actor moderator) throws SQLException {
+        return revoke(expected.type(), expected.id(), moderator, expected);
+    }
+
+    private Punishment revoke(String type, long id, Actor moderator, Punishment expected) throws SQLException {
+        return transaction(() -> {
+            if (expected != null && !current(expected)) return null;
             String sql = "UPDATE punishments SET revoked_at=?, revoked_by=?, revoked_name=?"
                     + " WHERE rowid=? AND pun_type=? AND " + ACTIVE + " RETURNING " + COLUMNS;
             try (PreparedStatement stmt = conn.prepareStatement(sql)) {
@@ -160,6 +222,15 @@ public final class DataBaseConnector implements AutoCloseable {
 
     private static Punishment read(ResultSet rs) throws SQLException {
         return new Punishment(rs.getLong(1), rs.getString(2), rs.getString(3), rs.getString(4), rs.getLong(5));
+    }
+
+    public synchronized int activeCount() throws SQLException {
+        try (PreparedStatement stmt = conn.prepareStatement("SELECT count(*) FROM punishments WHERE " + ACTIVE)) {
+            stmt.setLong(1, System.currentTimeMillis());
+            try (ResultSet rs = stmt.executeQuery()) {
+                return rs.next() ? rs.getInt(1) : 0;
+            }
+        }
     }
 
     public synchronized List<Punishment> active(int offset, int count) throws SQLException {

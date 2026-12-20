@@ -14,9 +14,9 @@ import static mindustry.ui.builder.UiBuilder.*;
 
 final class ModerationView {
     private static final String GOLD = "ffd37f", TEAL = "65e3ce", MUTED = "a8b1be";
-    private static final String DIM = "[#" + MUTED + "]", SELECTED = "[#" + TEAL + "]";
+    static final String DIM = "[#" + MUTED + "]", SELECTED = "[#" + TEAL + "]";
 
-    private static final String WIDE = "width >= 530", COMPACT = "width < 530";
+    static final String WIDE = "width >= 530", COMPACT = "width < 530";
 
     private ModerationView() {}
 
@@ -24,12 +24,15 @@ final class ModerationView {
         return image("whiteui").color(color).height(3).growX();
     }
 
-    private static TableBuilder panel(String action, TableBuilder content) {
-        boolean ban = action.equals("ban");
+    private static String actionTitle(String action) {
+        return action.equals("ban") ? Iconc.hammer + "  Ban player" : Iconc.volumeOff + "  Mute player";
+    }
+
+    static TableBuilder panel(String title, TableBuilder content) {
         var heading = table()
-                .add(label("[accent]" + (ban ? Iconc.hammer + "  Ban player" : Iconc.volumeOff + "  Mute player")))
+                .add(label("[accent]" + title))
                 .add(space().growX())
-                .add(label(DIM + "ServerUnify").condition("width >= 365"));
+                .add(label(DIM + "ServerUnify").condition(WIDE));
         var card = table().background("pane").margin(16)
                 .add(heading.growX()).row()
                 .add(line(GOLD).padTop(10).padBottom(12)).row()
@@ -64,13 +67,17 @@ final class ModerationView {
                         .growX().minWidth(0).minHeight(54).padBottom(4)).row();
             }
         }
+        addPaging(list, page, pages);
+        return panel(actionTitle(action), list);
+    }
+
+    static void addPaging(TableBuilder list, int page, int pages) {
         if (pages > 1) {
             list.add(table().growX().padTop(8)
                     .add(button("" + Iconc.leftOpen).style("grayt").clicked("previous").disabled(page == 0).size(44))
                     .add(label((page + 1) + "  /  " + pages).expandX())
                     .add(button("" + Iconc.rightOpen).style("grayt").clicked("next").disabled(page + 1 == pages).size(44)));
         }
-        return panel(action, list);
     }
 
     static TableBuilder editor(String action, Player target, PunishmentForm form) {
@@ -81,10 +88,7 @@ final class ModerationView {
         var content = table()
                 .add(player.growX().padBottom(14)).row()
                 .add(reasons(form).id("reasons").growX()).row()
-                .add(table().growX().padTop(6)
-                        .add(label(DIM + Iconc.pencil + "  Custom reason").align("left").expandX().condition(WIDE))
-                        .add(field("").id("reason").hint("Optional details").maxLength(200).width(250).height(42).condition(WIDE))
-                        .add(field("").id("reason").hint("Custom reason (optional)").maxLength(200).width(276).height(42).condition(COMPACT))).row()
+                .add(reasonField("")).row()
                 .add(line("424852").height(2).padTop(14).padBottom(12)).row()
                 .add(label("[accent]" + Iconc.waves + "  Duration").align("left").padBottom(8)).row()
                 .add(durations(form).id("durations").growX()).row()
@@ -95,7 +99,14 @@ final class ModerationView {
                 .add(table().id("error").growX()).row()
                 .add(button(action.equals("ban") ? "[salmon]" + Iconc.hammer + "  Apply ban" :
                         "[accent]" + Iconc.volumeOff + "  Apply mute").clicked("apply").growX().height(52).padTop(14));
-        return panel(action, content);
+        return panel(actionTitle(action), content);
+    }
+
+    static TableBuilder reasonField(String detail) {
+        return table().growX().padTop(6)
+                .add(label(DIM + Iconc.pencil + "  Custom reason").align("left").expandX().condition(WIDE))
+                .add(field(detail).id("reason").hint("Optional details").maxLength(200).width(250).height(42).condition(WIDE))
+                .add(field(detail).id("reason").hint("Custom reason (optional)").maxLength(200).width(276).height(42).condition(COMPACT));
     }
 
     static TableBuilder reasons(PunishmentForm form) {
@@ -125,15 +136,19 @@ final class ModerationView {
         return section;
     }
 
+    static ButtonTableBuilder option(String label, String action, boolean selected) {
+        return buttonTable().style("grayt").margin(0).clicked(action)
+                .add(label((selected ? SELECTED : "[white]") + label).pad(6).expand()).row()
+                .add(line(selected ? TEAL : "393d44")).height(46).growX().pad(1);
+    }
+
     static TableBuilder durations(PunishmentForm form) {
         var buttons = table();
         var longTimes = table();
         var shortTimes = table();
         for (Duration preset : Duration.values()) {
             boolean selected = preset == form.duration;
-            var option = buttonTable().style("grayt").margin(0).clicked("duration:" + preset)
-                    .add(label((selected ? SELECTED : "[white]") + preset.label).pad(6).expand()).row()
-                    .add(line(selected ? TEAL : "393d44")).height(46).growX().pad(1);
+            var option = option(preset.label, "duration:" + preset, selected);
             buttons.add(option);
             (preset.ordinal() < 3 ? longTimes : shortTimes).add(option);
         }

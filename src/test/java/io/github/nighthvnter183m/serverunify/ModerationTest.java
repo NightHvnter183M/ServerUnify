@@ -147,4 +147,41 @@ class ModerationTest {
             assertNotNull(handler.getCommandList().find(c -> c.text.equals(name)));
         }
     }
+
+    @Test
+    void editsPreserveTheIssuerAndCannotReviveOrRevokeAStaleCase() throws Exception {
+        Path path = folder.resolve("edit.db");
+        var editor = new Actor("editor", "Second moderator");
+        try (var db = new DataBaseConnector(path, true)) {
+            var original = db.apply("ban", target, mod, -1, "Initial");
+            db.acknowledge(db.nextEvent().id());
+            long expiry = System.currentTimeMillis() + 600_000;
+            assertTrue(db.edit(original, "Revised", expiry, editor));
+            assertFalse(db.edit(original, "Stale", -1, mod));
+            assertNull(db.revoke(original, mod));
+            assertNull(db.nextEvent());
+            try (var conn = DriverManager.getConnection("jdbc:sqlite:" + path);
+                 var query = conn.createStatement();
+                 var rs = query.executeQuery("""
+                         SELECT p.moderator_uuid, e.moderator_uuid, e.old_reason, e.new_reason, e.old_expiry, e.new_expiry
+                         FROM punishments p JOIN punishment_edits e ON e.case_id=p.rowid""")) {
+                assertTrue(rs.next());
+                assertEquals(mod.id(), rs.getString(1));
+                assertEquals(editor.id(), rs.getString(2));
+                assertEquals("Initial", rs.getString(3));
+                assertEquals("Revised", rs.getString(4));
+                assertEquals(-1, rs.getLong(5));
+                assertEquals(expiry, rs.getLong(6));
+                assertFalse(rs.next());
+            }
+        }
+        try (var db = new DataBaseConnector(path, true)) {
+            var changed = db.find("ban", target.uuid(), null);
+            assertEquals("Revised", changed.reason());
+            assertEquals(changed, db.revoke(changed, editor));
+            assertEquals("unban", Jval.read(db.nextEvent().payload()).getString("action"));
+            assertFalse(db.edit(changed, "Revived", -1, mod));
+            assertEquals(0, db.activeCount());
+        }
+    }
 }

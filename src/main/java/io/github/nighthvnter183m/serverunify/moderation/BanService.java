@@ -11,6 +11,7 @@ import mindustry.gen.Player;
 import mindustry.net.NetConnection;
 
 import java.sql.SQLException;
+import java.util.List;
 
 public class BanService {
     private final DataBaseConnector dataBaseConnector;
@@ -91,6 +92,28 @@ public class BanService {
         Punishment punishment = dataBaseConnector.revoke(type, id, moderator);
         if (punishment == null) return "No active " + type + " with this case ID.";
         return "Removed " + type + " #" + id + " from " + punishment.name();
+    }
+
+    public record CasePage(int number, int pages, List<Punishment> cases) {}
+
+    public CasePage cases(int page) throws SQLException {
+        int pages = Math.max(1, (dataBaseConnector.activeCount() + pageSize - 1) / pageSize);
+        int number = Math.max(1, Math.min(page, pages));
+        return new CasePage(number, pages, dataBaseConnector.active((number - 1) * pageSize, pageSize));
+    }
+
+    public boolean edit(Player admin, Punishment original, String reason, long expiry) throws SQLException {
+        if (!admin.admin) return false;
+        String cleaned = clean(reason);
+        if (cleaned.isBlank()) cleaned = "Reason unspecified";
+        if (original.reason().equals(cleaned) && original.expiry() == expiry) {
+            throw new IllegalArgumentException("Change the reason or duration first.");
+        }
+        return dataBaseConnector.edit(original, cleaned, expiry, new Actor(admin.uuid(), clean(admin.name)));
+    }
+
+    public boolean revoke(Player admin, Punishment original) throws SQLException {
+        return admin.admin && dataBaseConnector.revoke(original, new Actor(admin.uuid(), clean(admin.name))) != null;
     }
 
     private String active(int page) throws SQLException {

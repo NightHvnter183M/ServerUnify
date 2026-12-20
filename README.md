@@ -87,9 +87,38 @@ In-game commands require Mindustry admin permissions.
 
 | Command | Action |
 |---------|--------|
-| `/aban`, `/amute` | Enter a reason and duration in minutes, then select an online player. Use `-1` for permanent. |
-| `/apunishments [page]` | List active cases. |
+| `/aban`, `/amute` | Choose an online player, set reasons and duration, then apply the ban or mute. |
+| `/apunishments [page]` | Browse, edit or revoke active cases, including for offline players. |
 | `/aunban <case>`, `/aunmute <case>` | Revoke a case, including when the player is offline. |
+
+Use **Change** (the return arrow on narrow screens) to pick a different player. This resets the form.
+Mindustry's **Back** button closes the menu without applying anything.
+
+- Open **Choose reasons** to select one or more presets. Tap a selected reason again to remove it.
+  Any custom text is appended to the presets. The combined reason can contain up to 200 characters.
+  Leaving both blank records `Reason unspecified`.
+- The duration starts at **3d**. The other buttons are **Permanent**, **1mo**, **1w**, **1d**, **12h** and **8h**.
+- A custom time overrides the highlighted button. Clear the field to use the button again.
+  Combine whole months (30 days), weeks, days, hours and minutes, for example `3mo 7d`, `1d 8h` or `45m`.
+  Plain numbers still mean minutes and `-1` means permanent. Invalid entries keep the form open.
+
+The presets live in the [PunishmentForm enums](src/main/java/io/github/nighthvnter183m/serverunify/ui/PunishmentForm.java).
+
+#### Managing active cases
+
+Open `/apunishments` or jump to a page with `/apunishments 2`. Each page shows up to five cases, newest first.
+Select a ban or mute to edit the saved reasons and remaining time.
+
+- **Keep** preserves the exact expiry when the time field is empty.
+- Select a preset or enter `3d` to set the remaining time from when you save. Use **Permanent** to remove the expiry.
+- Enter `+1d 8h` to extend the current expiry or `-8h` to shorten it. Relative adjustments require a timed case.
+  For one minute less, use `-1m`. Clear the field before using a preset or **Keep**.
+- **Save changes** updates the existing case. **Cases** discards unsaved edits and returns to the list.
+  To end a case, choose **Revoke** and then **Confirm revoke**.
+
+If another moderator changes the case or it expires, the list refreshes without applying the stale edit.
+SQLite keeps the original case ID and moderator and records edits in `punishment_edits`.
+Edits are logged locally. Revocations use the existing DoctorBot event when the bridge is enabled.
 
 Bans match UUID or IP. Players sharing an IP can be affected. Mutes match UUID and cover normal and team chat.
 The plugin stores cases in `server-unify.db` under its config folder. Back up this file before upgrading.
